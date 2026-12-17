@@ -25,6 +25,7 @@
 <link rel="preload" href="fonts/marck-cyr.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="img/cover-g.webp" as="image">
 <script src="config.js?v=9"></script>
+<script src="seats.js?v=1"></script>
 <style>
 @font-face{font-family:"Cormorant Garamond";font-style:normal;font-weight:300 700;font-display:block;src:url(fonts/cg-cyr.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:"Cormorant Garamond";font-style:normal;font-weight:300 700;font-display:block;src:url(fonts/cg-lat.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
@@ -253,6 +254,11 @@ p,.d,.n,.t,small,b{overflow-wrap:break-word;text-wrap:pretty}
 #tfRes{margin-top:16px;padding:16px 14px;border:1px solid rgba(224,190,128,.85);background:rgba(16,10,5,.55);border-radius:18px}
 #tfRes .tn{font-family:"Marck Script",cursive;font-weight:400;font-size:40px;line-height:1.15;background:linear-gradient(180deg,#F7DFA8,#D9A960 60%,#F2D196);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
 .btn,.btn.ghost,.rs .btn{border-radius:999px}
+.seat-plan{position:relative;margin:14px auto 0;border-radius:12px;overflow:hidden;border:1px solid rgba(224,190,128,.55);background:#fff;line-height:0}
+.seat-plan img{display:block;width:100%;height:auto}
+.seat-plan i{position:absolute;width:19%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #D9A960;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 0 14px rgba(217,169,96,.9)}
+.seat-cap{margin:8px 0 0;font-size:15px;line-height:1.3;opacity:.85}
+.tn.long{font-family:inherit!important;font-size:21px!important;line-height:1.35!important}
 @media(max-width:359px){.table-card .tn,#tfRes .tn{font-size:34px}.th-table p{font-size:20px}}
 
 /* v14 nav */
@@ -489,12 +495,12 @@ html{scroll-padding-top:calc(60px + env(safe-area-inset-top,0px))}
       <div class="rk">Юбилей 50 лет</div><div class="rdiv"><i></i></div>
       <h3 class="rt">Номер стола</h3>
       <div class="rdiv"><i></i></div>
-      <p class="rsub">Укажите имя и фамилию,<br>как в вашем ответе.</p>
+      <p class="rsub">Укажите своё имя<br>и фамилию.</p>
       <label class="fld"><span class="lab">Имя</span><input type="text" id="tfFirst" autocomplete="given-name" maxlength="60" placeholder="Имя"></label>
       <label class="fld"><span class="lab">Фамилия</span><input type="text" id="tfLast" autocomplete="family-name" maxlength="60" placeholder="Фамилия"></label>
       <div class="err" id="tfErr" role="alert"></div>
       <button class="btn" type="button" id="tfGo">Показать</button>
-      <div id="tfRes" hidden><div class="tn" id="tfNum"></div></div>
+      <div id="tfRes" hidden><div class="tn" id="tfNum"></div><div class="seat-plan" id="tfPlan" hidden><img src="img/seat-plan.webp" alt="Схема зала" width="602" height="335" loading="lazy"><i id="tfMark"></i></div><p class="seat-cap" id="tfCap" hidden>Музыканты — слева.</p></div>
     </div>
   </div>
 </div>
@@ -591,11 +597,33 @@ function getTable(first,last){
     throw {code:'server'};
   },function(){ throw {code:'network'}; });
 }
+var SEAT_POS={"1":[46.3,70.1],"2":[33.2,53.7],"3":[45.2,36.4],"4":[58.5,44.8],"5":[76.2,38.2],"6":[85.7,57.6],"7":[70.1,62.1]};
+function seatKey(s){return String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9 .]/g,' ').replace(/\s+/g,' ').trim()}
+function localSeat(first,last){
+  var S=window.SEATS;
+  if(!S||!window.crypto||!crypto.subtle||!window.TextEncoder) return Promise.resolve(null);
+  return crypto.subtle.digest('SHA-256',new TextEncoder().encode('a50-2112|'+seatKey(first+' '+last))).then(function(b){
+    var a=new Uint8Array(b),h='';for(var i=0;i<8;i++)h+=('0'+a[i].toString(16)).slice(-2);
+    return S[h]?{ok:true,status:'found',table:S[h]}:null;
+  },function(){return null});
+}
+function findTable(first,last){
+  return localSeat(first,last).then(function(j){return j||getTable(first,last)});
+}
+function tableText(t){t=String(t||'').trim();return /^\d+$/.test(t)?'Ваш стол № '+t:t}
+function setNum(el,t){el.textContent=tableText(t);el.classList.toggle('long',!/^\d+$/.test(String(t||'').trim()))}
+function showPlan(t){
+  var p=$('tfPlan'),m=$('tfMark'),c=$('tfCap');if(!p)return;
+  t=String(t||'').trim();var pos=SEAT_POS[t];
+  if(pos){m.style.left=pos[0]+'%';m.style.top=pos[1]+'%';m.hidden=false}else{m.hidden=true}
+  p.hidden=false;if(c)c.hidden=false;
+}
+function hidePlan(){if($('tfPlan'))$('tfPlan').hidden=true;if($('tfCap'))$('tfCap').hidden=true}
 function showTableCard(j){
   var card=$('tableCard'), num=$('tableNum');
   if(!card||!num) return;
   if(j&&j.status==='found'&&String(j.table||'').trim()){
-    num.textContent='Ваш стол № '+String(j.table).trim();
+    setNum(num,j.table);
     card.hidden=false;
   }else if(j&&j.status==='notset'){
     num.textContent='Номер стола скоро появится';
@@ -610,7 +638,7 @@ function initTable(){
     if(ask) ask.hidden=false;
     if(mt) mt.hidden=false;
     var n=savedName();
-    if(n) getTable(n.first,n.last).then(showTableCard,function(){});
+    if(n) findTable(n.first,n.last).then(showTableCard,function(){});
   }else{
     if(ask) ask.hidden=true;
     if(mt) mt.hidden=true;
@@ -621,7 +649,7 @@ function openTableOv(){
   lockOn();$('rsvp').hidden=true;$('route').hidden=true;
   var n=savedName();
   if(n){$('tfFirst').value=n.first;$('tfLast').value=n.last;}
-  $('tfErr').textContent='';$('tfRes').hidden=true;$('tfNum').textContent='';
+  $('tfErr').textContent='';$('tfRes').hidden=true;$('tfNum').textContent='';hidePlan();
   $('tableOv').hidden=false;$('tableOv').scrollTop=0;
 }
 function closeTableOv(){$('tableOv').hidden=true;lockOff()}
@@ -629,19 +657,19 @@ if($('tableAsk')) $('tableAsk').onclick=openTableOv;
 if($('tableBack')) $('tableBack').onclick=closeTableOv;
 if($('tfGo')) $('tfGo').onclick=function(){
   var first=$('tfFirst').value.trim(), last=$('tfLast').value.trim(), btn=$('tfGo');
-  $('tfErr').textContent='';$('tfRes').hidden=true;
+  $('tfErr').textContent='';$('tfRes').hidden=true;hidePlan();
   if(!first||!last){$('tfErr').textContent='Пожалуйста, укажите имя и фамилию.';return}
   btn.disabled=true;btn.textContent='Ищем…';
-  getTable(first,last).then(function(j){
+  findTable(first,last).then(function(j){
     btn.disabled=false;btn.textContent='Показать';
     if(j&&j.status==='found'&&String(j.table||'').trim()){
-      $('tfNum').textContent='Ваш стол № '+String(j.table).trim();$('tfRes').hidden=false;
+      setNum($('tfNum'),j.table);showPlan(j.table);$('tfRes').hidden=false;
     }else if(j&&j.status==='notset'){
-      $('tfNum').textContent='Номер стола скоро появится';$('tfRes').hidden=false;
+      $('tfNum').classList.remove('long');$('tfNum').textContent='Номер стола скоро появится';$('tfRes').hidden=false;
     }else if(j&&j.status==='early'){
       $('tfNum').textContent='Номер стола появится 15 декабря';$('tfRes').hidden=false;
     }else if(j&&j.status==='notfound'){
-      $('tfErr').textContent='Не нашли ваш ответ. Проверьте имя и фамилию.';
+      $('tfErr').textContent='Не нашли такое имя в рассадке. Проверьте написание или спросите Андрея.';
     }else{
       $('tfErr').textContent='Не удалось узнать номер. Попробуйте ещё раз.';
     }
